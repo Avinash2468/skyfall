@@ -537,6 +537,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     /// Where the models live: the bundle's `models/` or the repo's (round 9).
     private let modelsRoot: URL
+    /// Only when its files were put in the folder of models.
+    var smallPointer: (any ScreenPointer)?
     private let ownPid = Int32(ProcessInfo.processInfo.processIdentifier)
     private let vadDebugEnabled = ProcessInfo.processInfo.environment["SKYFALL_VAD_DEBUG"] != nil
 
@@ -692,6 +694,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     ) {
         self.micEnabled = micEnabled
         self.modelsRoot = modelsRoot ?? SkyfallCore.modelRoot()
+        smallPointer = SmallPointer.installed(in: self.modelsRoot)
         self.liveSettings = liveSettings
         self.actionLog = actionLog
         self.policyValue = liveSettings.policy
@@ -1614,6 +1617,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             lastScroll: withLock { lastScrollMemory }
         )
         args.overflow = overflow
+        args.pointer = smallPointer
         return args
     }
 
@@ -2630,9 +2634,12 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         // "Where is Recents" that found none, or several, stays a question:
         // the planner can only act, and would click what was to be shown.
         if canAct, !active.previewOnly, active.choice == nil, !decision.isPointed,
-            !asksOnlyWhere(active.info.text),
-            let step = await firstPlannedStep(active, after: decision, target: target) {
-            decision = step
+            !asksOnlyWhere(active.info.text) {
+            if let step = await firstPlannedStep(active, after: decision, target: target) {
+                decision = step
+            } else if let found = lookInstead(of: decision, request: active.info.text) {
+                decision = found
+            }
         }
         // "open Mail and quit" is flagged for its ⌘Q. The live plan asks when it
         // gets to that step, so it does not ask about opening the app too.
@@ -4520,6 +4527,17 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             active, goal: active.info.text, history: [], threshold: firstStepThreshold
         ), !decision.disputes(planned) else { return nil }
         return planned
+    }
+
+    /// The small pointer's look, when it is installed and the planner found no
+    /// first step either.
+    private func lookInstead(of decision: Decision, request: String) -> Decision? {
+        // To point at a control is not to click it, and which address was
+        // meant is only the user's to say.
+        guard smallPointer != nil, Language.pointTarget(withoutPoliteOpening(request)) == nil,
+            addressQuestion(request) == nil else { return nil }
+        var timings = decision.timings
+        return modelWork.withLock { pointInstead(of: decision, args: actArgs(decision.task), timings: &timings) }
     }
 
     private func isSearch(_ goal: String) -> Bool {
