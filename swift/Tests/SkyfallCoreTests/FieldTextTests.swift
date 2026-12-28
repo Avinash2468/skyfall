@@ -200,6 +200,49 @@ final class SilentModel: Model, @unchecked Sendable {
     }
 }
 
+@Suite struct ClickCompletionTests {
+    @Test("Two named buttons sharing a word each need their own click", arguments: [
+        ("Start Test", "End Test"), ("Show Details", "Hide Details"),
+        ("Blue Team", "Red Team"), ("Load Preview", "Export Preview"),
+    ])
+    func sharedWord(first: String, second: String) throws {
+        let model = SilentModel()
+        model.pick = second
+        func next(_ done: [String]) throws -> NextStep {
+            try planNextStep(
+                goal: "Click \(first) and then click \(second)", done: done,
+                elements: [item(second)], appName: "Fixture", model: model
+            ).step
+        }
+        let history = ["click \(first)"]
+        let step = try next(history)
+        guard case .click(let button) = step else { Issue.record("Expected \(second), got \(step)"); return }
+        #expect(button.label == second)
+        guard case .complete = try next(history + ["click \(second) (Row 2)"])
+        else { Issue.record("Both buttons have been clicked"); return }
+    }
+
+    @Test("A visible button still needs a model pick")
+    func noPick() throws {
+        let next = try planNextStep(
+            goal: "Click Start Test then tap the End Test button", done: ["click Start Test"],
+            elements: [item("End Test")], appName: "Fixture", model: SilentModel()
+        )
+        guard case .stuck = next.step else { Issue.record("Expected no action, got \(next.step)"); return }
+    }
+
+    @Test("A pending click still asks which of two matching buttons was meant")
+    func ambiguousSecondClick() throws {
+        let model = SilentModel()
+        model.pick = "End Test"
+        let next = try planNextStep(
+            goal: "Click Start Test then click end test", done: ["click Start Test"],
+            elements: [item("End Test"), item("End Test", y: 60)], appName: "Fixture", model: model
+        )
+        guard case .ask = next.step else { Issue.record("Expected a question, got \(next.step)"); return }
+    }
+}
+
 @Suite struct TwinTests {
     private let shop = ["Red shoes", "Blue sandals", "Green boots"].enumerated().flatMap { index, name in
         [item(name, "AXLink", x: 60, y: 160 + Double(index) * 32, width: 500),

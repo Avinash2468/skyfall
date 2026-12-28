@@ -460,6 +460,14 @@ public func planNextStep(
         if let combo = keyRequest(part) { return !hasPressed(combo, asOf: index) }
         if windowCommand(part) != nil { return !hasMoved(asOf: index) }
         guard let wanted = switchRequest(part) else {
+            // "Start Test" shares a word with "End Test". When a later
+            // request names a button on screen, look for its own click.
+            if index > 0, let target = Language.clickTarget(part) {
+                let label = normalizeLabel(target)
+                if elements.contains(where: { $0.enabled && $0.role == "AXButton" && normalizeLabel($0.label) == label }) {
+                    return !hasClicked(label, done.map(normalizeLabel))
+                }
+            }
             return !isFinished(part: part, payload: text(of: part), done: done, appName: appName)
         }
         // The switch itself says whether it is done. Out of view, the history
