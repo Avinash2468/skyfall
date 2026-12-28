@@ -88,6 +88,20 @@ final class SilentModel: Model, @unchecked Sendable {
         #expect(field?.label == wanted)
     }
 
+    @Test("A label shorter than the name said still answers to it", arguments: [
+        ("email address", "Email"), ("phone number", "Phone"), ("zip code", "ZIP"), ("youtube search", "Search"),
+    ])
+    func shorterLabel(said: String, label: String) {
+        #expect(fieldNamed(said, in: [item(label, "AXTextField"), item("Billing City", "AXTextField")])?.label == label)
+    }
+
+    @Test("The label with more of the words said wins, and a tie is asked about")
+    func shorterLabels() {
+        let city = item("City", "AXTextField")
+        #expect(fieldNamed("shipping city", in: [city, item("Shipping City", "AXTextField")])?.label == "Shipping City")
+        #expect(fieldNamed("shipping city", in: [city, item("Shipping", "AXTextField")]) == nil)
+    }
+
     @Test("A field label may include extra words, and recipient names are alternatives")
     func fieldAliases() {
         #expect(fieldNamed("shipping city", in: [item("Shipping City (required)", "AXTextField")]) != nil)
