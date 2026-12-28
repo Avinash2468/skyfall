@@ -100,12 +100,16 @@ func fieldAwareParts(_ goal: String, payload: String?) -> [String] {
 /// "field". nil when no field, or more than one, answers to the name.
 func fieldNamed(_ name: String, in elements: [Element]) -> Element? {
     var wanted = Set(words(name)).subtracting(genericFieldWords)
-    if name.lowercased() == "to" { wanted = recipientWords }
+    let recipient = name.lowercased() == "to"
+    if recipient { wanted = recipientWords }
     guard !wanted.isEmpty else { return nil }
     let scored = elements.filter { $0.enabled && isTextField($0.role) }.map { element in
         (element: element, score: Set(words(element.label)).intersection(wanted).count)
     }
-    guard let best = scored.map(\.score).max(), best > 0 else { return nil }
+    // "Billing City" is not a substitute for a missing or disabled
+    // "Shipping City". Recipient words are alternatives.
+    let required = recipient ? 1 : wanted.count
+    guard let best = scored.map(\.score).max(), best >= required else { return nil }
     // "The search box" is the page's own, not the address bar that also says
     // "search".
     if wanted == ["search"], let search = searchFieldTarget(elements) { return search }
