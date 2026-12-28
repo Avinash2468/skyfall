@@ -206,6 +206,29 @@ import Testing
         #expect(!index.isOnlyTranslated("사파리"))
     }
 
+    @Test("Finder keeps its localized name and beats a prefix match for its English name")
+    func localizedFinder() {
+        let finder = AppRef(bundleId: "com.apple.finder", name: "访达")
+        let other = AppRef(bundleId: "com.fake.other", name: "FinderPlus")
+        let index = AppIndex(scanDirs: [], running: [finder, other])
+        #expect(index.resolve("访达") == .found(finder))
+        #expect(index.resolve("Finder") == .found(finder))
+        #expect(index.resolveHeard("Finder") == .found(finder))
+        #expect(appToOpen(in: "open Finder", index: index) == finder)
+        #expect(index.resolve("FinderPlus") == .found(other))
+    }
+
+    @Test("Only Finder gets the English name, and an app's own name still wins")
+    func finderNamePrecedence() {
+        let other = AppRef(bundleId: "com.fake.other", name: "访达")
+        #expect(AppIndex(scanDirs: [], running: [other]).resolve("Finder") == .none)
+        let finder = AppRef(bundleId: "com.apple.finder", name: "访达")
+        let exact = AppRef(bundleId: "com.fake.exact", name: "Finder")
+        let index = AppIndex(scanDirs: [], running: [finder, exact])
+        #expect(index.resolve("Finder") == .found(exact))
+        #expect(index.resolve("访达") == .found(finder))
+    }
+
     @Test("An app mentioned in a sentence must be unique, including across bundles")
     func duplicatesInSentence() {
         let first = AppRef(bundleId: "com.fake.first", name: "Editor")
