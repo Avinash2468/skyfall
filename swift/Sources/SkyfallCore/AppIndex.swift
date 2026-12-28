@@ -191,6 +191,11 @@ public struct AppIndex: Sendable {
             // A nickname and the name macOS gives the app can be identical.
             var names = Set((localNames[app.bundleId] ?? []).map(AppIndex.joined))
             names.formUnion(Self.nicknamesByApp[key] ?? [])
+            // Finder lives in CoreServices, outside the scan. Its running
+            // entry can have only the localized name (for example, 访达).
+            if app.bundleId == "com.apple.finder", key != "finder" {
+                names.insert("finder")
+            }
             for name in names where !name.isEmpty {
                 translatedNames[name, default: []].append(app)
             }
